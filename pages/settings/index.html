@@ -1,23 +1,100 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CmdBridge 指令桥接</title><link rel="stylesheet" href="./style.css"><script type="module" src="./app.js"></script></head>
-<body><main>
-<header><div><div class="eyebrow">CMDBRIDGE</div><h1>让指令成为工具</h1><p id="summary" class="muted">正在读取指令目录…</p></div><div class="actions"><button id="reload" disabled>重新载入</button><button id="refresh" disabled>刷新已保存的桥接</button><button id="save" class="primary" disabled>保存并应用</button></div></header>
-<div id="status" class="status" role="status" aria-live="polite">正在连接 AstrBot…</div>
-<section><details><summary>允许桥接的插件 <span id="plugin-summary" class="pill"></span></summary><p class="muted">勾选后保存即可桥接。管理员指令、禁用指令和指令组入口会自动跳过。</p><label>查找插件<input id="plugin-search" type="search" placeholder="插件名称" disabled></label><div id="plugins" class="plugin-list"></div></details></section>
-<section><h2>排除指令</h2><label>每行一个完整指令名、末级片段或处理函数名<textarea id="excludes" rows="4" disabled></textarea></label><p class="muted">与原配置一致，不区分大小写；完整指令名相同的多个插件会同时被排除。</p></section>
-<section id="command-section">
-  <h2>指令 → 工具</h2>
-  <div class="toolbar">
-    <label class="search-field">搜索指令与说明<input id="search" type="search" placeholder="插件、指令、工具、说明；空格分隔关键词" disabled></label>
-    <label>所属插件<select id="plugin-filter" disabled><option value="">全部插件</option></select></label>
-    <label>运行状态<select id="state-filter" disabled><option value="all">全部状态</option><option value="registered">已桥接</option><option value="pending">符合条件，尚未注册</option><option value="skipped">已跳过</option><option value="overridden">有专属覆盖（草稿）</option></select></label>
-    <label>每页条数<select id="page-size" disabled><option value="25">25 条</option><option value="50">50 条</option><option value="100">100 条</option></select></label>
-  </div>
-  <p class="muted">运行状态来自最近一次读取。展开指令后编辑说明；翻页与筛选保留草稿，保存后才刷新桥接。下方操作不会执行指令。</p>
-  <div class="pagination"><span id="result-count" role="status" aria-live="polite"></span><div class="actions"><button id="clear-filters" disabled>清除筛选</button><button id="collapse" disabled>收起本页</button></div></div>
-  <nav class="pagination" aria-label="顶部指令分页"><button id="previous-top" disabled aria-label="上一页（顶部）">上一页</button><span id="page-count-top"></span><button id="next-top" disabled aria-label="下一页（顶部）">下一页</button></nav>
-  <div id="commands"></div>
-  <nav class="pagination" aria-label="指令分页"><button id="previous" disabled>上一页</button><label class="page-jump">页码<input id="page-number" type="number" min="1" value="1" disabled></label><span id="page-count"></span><button id="next" disabled>下一页</button></nav>
-</section>
-<section><details><summary>高级覆盖配置（JSON）</summary><p class="muted">兼容原有匹配规则，保留未安装插件的覆盖项。工具全名的覆盖优先于插件名或简写。</p><textarea id="overrides" rows="12" spellcheck="false" disabled aria-label="覆盖配置 JSON"></textarea><button id="apply-json" disabled>应用 JSON 到草稿</button></details></section>
-</main></body></html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>指令桥接 · CmdBridge</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <div class="heading"><h1>指令桥接</h1><span id="summary">正在读取指令目录…</span></div>
+    <div class="actions">
+      <button id="reload" disabled>重新读取</button>
+      <button id="refresh" disabled title="按已保存的配置重新注册工具">刷新桥接</button>
+      <button id="save" class="primary" disabled>保存并应用</button>
+    </div>
+    <div id="status" role="status" aria-live="polite">正在连接 AstrBot…</div>
+  </header>
+
+  <nav id="views" aria-label="桥接设置">
+    <button data-view="sources" disabled>选择插件 <span id="plugin-summary"></span></button>
+    <button data-view="directory" disabled>指令目录</button>
+    <button data-view="rules" disabled>排除规则 <span id="exclude-count"></span></button>
+    <button data-view="advanced" disabled>高级设置</button>
+  </nav>
+
+  <section id="sources" hidden>
+    <h2>允许哪些插件提供工具</h2>
+    <p>勾选插件并保存后，模型就能调用符合条件的指令。管理员指令、禁用的指令和指令组入口会自动跳过。</p>
+    <div class="toolbar">
+      <input id="plugin-search" type="search" aria-label="查找插件" placeholder="搜索插件名或 ID">
+      <select id="plugin-mode" aria-label="筛选插件">
+        <option value="all">全部插件</option><option value="selected">仅看已选</option>
+        <option value="commands">有指令的插件</option><option value="available">已启用的插件</option>
+      </select>
+    </div>
+    <div id="plugins" class="plugin-list"></div>
+  </section>
+
+  <section id="directory" hidden>
+    <h2>指令目录</h2>
+    <p>展开指令可编辑工具和参数说明。状态来自上次读取，保存后更新。</p>
+    <div class="toolbar">
+      <input id="search" type="search" aria-label="搜索指令" placeholder="搜索插件、指令、工具或说明">
+      <select id="plugin-filter" aria-label="所属插件"><option value="">全部插件</option></select>
+      <select id="state-filter" aria-label="筛选指令">
+        <option value="all">全部指令</option><option value="selected">来自已选插件</option>
+        <option value="registered">已桥接</option><option value="pending">待注册</option>
+        <option value="skipped">已跳过</option><option value="overridden">有专属说明</option>
+      </select>
+      <button id="clear-filters">清除筛选</button>
+    </div>
+    <div class="pagination">
+      <span id="result-count" role="status"></span>
+      <div class="actions">
+        <button id="collapse">收起本页</button>
+        <select id="page-size" aria-label="每页条数">
+          <option value="25">25 条 / 页</option><option value="50">50 条 / 页</option><option value="100">100 条 / 页</option>
+        </select>
+        <button id="previous-top" aria-label="上一页">‹</button>
+        <span id="page-count-top"></span>
+        <button id="next-top" aria-label="下一页">›</button>
+      </div>
+    </div>
+    <div id="commands"></div>
+    <nav class="pagination" aria-label="指令分页">
+      <button id="previous">上一页</button>
+      <label class="actions">第 <input id="page-number" type="number" min="1" value="1"> <span id="page-count"></span></label>
+      <button id="next">下一页</button>
+    </nav>
+  </section>
+
+  <section id="rules" hidden>
+    <h2>排除规则</h2>
+    <p>每行一条，适用于所有插件，不区分大小写。可填完整指令、最后一段或处理函数名。</p>
+    <label>不允许桥接的指令<textarea id="excludes" rows="12" spellcheck="false" placeholder="help&#10;天气 查询"></textarea></label>
+    <p>例如填写「天气 查询」只排除该完整指令，填写「查询」还会排除「快递 查询」等同名子指令。</p>
+  </section>
+
+  <section id="advanced" hidden>
+    <h2>工具说明与参数覆盖</h2>
+    <p>维护包括未安装插件在内的全部规则。工具全名优先于插件名和指令简写。只改一个工具时，可直接在指令目录中编辑。</p>
+    <label>覆盖规则（JSON）<textarea id="overrides" rows="16" spellcheck="false"></textarea></label>
+    <div class="actions">
+      <button id="apply-json">更新草稿</button>
+      <button id="undo-json">撤销本次 JSON 编辑</button>
+    </div>
+  </section>
+</main>
+<dialog id="discard">
+  <form method="dialog">
+    <h2>放弃未保存的修改？</h2>
+    <p>重新读取会覆盖所有标签页里的草稿。</p>
+    <div class="actions"><button value="cancel" autofocus>继续编辑</button><button value="discard" class="danger">放弃并重读</button></div>
+  </form>
+</dialog>
+</body>
+</html>

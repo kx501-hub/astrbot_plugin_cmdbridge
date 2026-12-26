@@ -1,5 +1,8 @@
 name: astrbot_plugin_cmdbridge
 display_name: CmdBridge
+pages:
+  - name: settings
+    title: 指令桥接
 version: "0.2.0"
 author: "Kx501"
 desc: 将白名单插件的指令桥接为 LLM 函数工具，供 Agent 自动调用。
