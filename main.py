@@ -308,7 +308,7 @@ def _is_excluded_command(
     return cmd in excludes or fragment in excludes or handler in excludes
 
 
-def _parse_bridge_settings(config: AstrBotConfig) -> tuple[set[str], set[str], dict[str, Any]]:
+def _parse_bridge_settings(config: dict) -> tuple[set[str], set[str], dict[str, Any]]:
     raw_plugins = config.get("plugins") or []
     whitelist = {str(x).strip() for x in raw_plugins if str(x).strip()}
 
@@ -499,10 +499,36 @@ class CmdBridgeStar(Star):
             return "命中排除项"
         return ""
 
+    def preview_bridges(self, document: dict) -> dict:
+        """按实际桥接规则比较已保存的范围和草稿，不注册或执行工具。"""
+        old_plugins, old_excludes, _ = _parse_bridge_settings(self.config)
+        plugins, excludes, _ = _parse_bridge_settings(document)
+        total = 0
+        changes = []
+        for desc in _collect_descriptors(include_sub_commands=True):
+            if desc.plugin_name not in old_plugins and desc.plugin_name not in plugins:
+                continue
+            before = self._skip_reason(desc, old_plugins, old_excludes)
+            after = self._skip_reason(desc, plugins, excludes)
+            if not after:
+                total += 1
+            if bool(before) == bool(after):
+                continue
+            meta = star_map.get(desc.module_path)
+            changes.append({
+                "plugin": (meta.display_name if meta else None) or desc.plugin_name,
+                "command": desc.effective_command or desc.handler_name,
+                "reason": after,
+            })
+        return {"total": total, "changes": changes}
+
     def describe_bridges(self) -> dict:
         """Read inventory without registering tools or executing any command."""
         whitelist, excludes, overrides = _parse_bridge_settings(self.config)
-        targets = self._collect_bridge_targets(whitelist=whitelist, exclude_commands=excludes)
+        descriptors = list(_collect_descriptors(include_sub_commands=True))
+        targets = self._collect_bridge_targets(
+            whitelist=whitelist, exclude_commands=excludes, descriptors=descriptors,
+        )
         counts = _count_bare_override_keys(targets)
         rows = []
         plugins = {
@@ -512,7 +538,7 @@ class CmdBridgeStar(Star):
         }
         for name in whitelist:
             plugins.setdefault(name, {"name": name, "title": name, "enabled": False})
-        for desc in _collect_descriptors(include_sub_commands=True):
+        for desc in descriptors:
             meta = star_map.get(desc.module_path)
             effective = (desc.effective_command or desc.handler_name or "").strip()
             name = _make_tool_name(meta, effective)
@@ -609,9 +635,12 @@ class CmdBridgeStar(Star):
         whitelist: set[str],
         exclude_commands: set[str],
         plugin_name: str | None = None,
+        descriptors: Iterable[Any] | None = None,
     ) -> list[dict[str, str]]:
         targets: list[dict[str, str]] = []
-        for desc in _collect_descriptors(include_sub_commands=True):
+        if descriptors is None:
+            descriptors = _collect_descriptors(include_sub_commands=True)
+        for desc in descriptors:
             if plugin_name and desc.plugin_name != plugin_name:
                 continue
             if desc.plugin_name not in whitelist:

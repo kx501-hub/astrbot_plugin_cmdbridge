@@ -47,6 +47,7 @@ class BridgePageAPI:
         self.plugin = plugin
         for route, handler, method in (
             ("settings", self.settings, "GET"),
+            ("settings/preview", self.preview, "POST"),
             ("settings/save", self.save, "POST"),
             ("refresh", self.refresh, "POST"),
         ):
@@ -74,14 +75,31 @@ class BridgePageAPI:
             logger.exception("CmdBridge: 页面读取失败")
             return error_response("无法读取指令目录，请查看后台日志", status_code=500)
 
+    async def _submitted_settings(self):
+        body = await request.json(default=None)
+        if not isinstance(body, dict):
+            raise ValueError("配置必须是对象")
+        if body.get("revision") != revision(self.document()):
+            return None
+        return validate_settings(body.get("settings"))
+
+    async def preview(self):
+        try:
+            document = await self._submitted_settings()
+            if document is None:
+                return error_response("配置已变化，请重新读取后再预览。", status_code=409)
+            return json_response(self.plugin.preview_bridges(document))
+        except (ValueError, TypeError) as exc:
+            return error_response(str(exc), status_code=400)
+        except Exception:
+            logger.exception("CmdBridge: 预览失败")
+            return error_response("无法预览指令范围，请查看后台日志。", status_code=500)
+
     async def save(self):
         try:
-            body = await request.json(default=None)
-            if not isinstance(body, dict):
-                raise ValueError("请求必须是对象")
-            document = validate_settings(body.get("settings"))
-            if body.get("revision") != revision(self.document()):
-                return error_response("配置已变更，请重新载入后再保存", status_code=409)
+            document = await self._submitted_settings()
+            if document is None:
+                return error_response("配置已变化，请重新读取后再保存。", status_code=409)
         except (ValueError, TypeError) as exc:
             return error_response(str(exc), status_code=400)
         source = self.plugin.config

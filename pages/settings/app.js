@@ -23,6 +23,9 @@ function controls() {
   const locked = busy || !state;
   $("reload").disabled = busy || !bridge;
   $("refresh").disabled = locked || dirty || jsonDirty;
+  $("refresh").hidden = dirty || jsonDirty;
+  $("preview").hidden = !dirty && !jsonDirty;
+  $("preview").disabled = locked;
   $("save").disabled = locked || !(dirty || jsonDirty);
   $("reload").textContent = dirty || jsonDirty ? "放弃修改" : "重新读取";
   $("undo-json").disabled = $("apply-json").disabled = !jsonDirty;
@@ -332,6 +335,37 @@ $("refresh").onclick = () => run(async () => {
   adopt(await bridge.apiPost("refresh", {}));
   message("已按保存的配置刷新桥接。");
 });
+$("preview").onclick = () => {
+  if (!mergeJson()) return;
+  run(async () => {
+    const {changes, total} = await bridge.apiPost("settings/preview", {settings, revision: state.revision});
+    const removed = changes.filter(change => change.reason).length;
+    $("impact-summary").textContent = `新增 ${changes.length - removed} 条，移出 ${removed} 条。保存后预计有 ${total} 条指令符合条件。`;
+    const list = $("impact-list");
+    list.replaceChildren();
+    let shown = 0;
+    const more = node("button", "显示更多");
+    function appendChanges() {
+      const chunk = changes.slice(shown, shown + 50);
+      const fragment = document.createDocumentFragment();
+      for (const {plugin, command, reason} of chunk) {
+        const row = node("div", undefined, "impact-row");
+        row.append(node("span", reason ? "移出" : "新增", reason ? "error" : "registered"),
+          node("span", command), node("small", reason ? `${plugin} · ${reason}` : plugin));
+        fragment.append(row);
+      }
+      shown += chunk.length;
+      more.remove();
+      list.append(fragment);
+      if (shown < changes.length) list.append(more);
+    }
+    more.onclick = appendChanges;
+    appendChanges();
+    if (!changes.length) list.append(node("p", "桥接范围没有变化。此处只比较指令范围，不列出说明修改。"));
+    $("impact").showModal();
+    list.scrollTop = 0;
+  });
+};
 $("save").onclick = () => {
   if (!mergeJson()) return;
   run(async () => {

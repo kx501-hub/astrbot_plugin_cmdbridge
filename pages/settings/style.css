@@ -71,6 +71,10 @@ section, dialog {
 dialog { width: min(92vw, 390px); }
 dialog::backdrop { background: #101a3266; }
 dialog .actions { justify-content: end; }
+#impact { width: min(92vw, 600px); }
+#impact-list { max-height: 50vh; overflow-y: auto; margin-bottom: 16px; }
+.impact-row { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; padding: 8px 0; border-top: 1px solid var(--border); }
+.impact-row small { grid-column: 2; }
 .toolbar input { flex: 2 1 220px; }
 .toolbar select { flex: 1 1 145px; }
 .plugin-list, .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 298px), 1fr)); gap: 10px; margin-top: 16px; }
